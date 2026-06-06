@@ -1,7 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type Stripe from "stripe";
 import { stripe } from "@/lib/stripe/server";
-import { recordOrderFromSession } from "@/lib/orders";
+import {
+  recordOrderFromSession,
+  recordOrderFromPaymentIntent,
+} from "@/lib/orders";
 
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET ?? "";
 
@@ -29,8 +32,15 @@ export async function POST(request: NextRequest) {
   }
 
   if (event.type === "checkout.session.completed") {
+    // Web (hosted Checkout) flow.
     const session = event.data.object as Stripe.Checkout.Session;
     await recordOrderFromSession(session.id);
+  } else if (event.type === "payment_intent.succeeded") {
+    // Mobile (native PaymentSheet) flow.
+    const pi = event.data.object as Stripe.PaymentIntent;
+    if (pi.metadata?.cart) {
+      await recordOrderFromPaymentIntent(pi.id);
+    }
   }
 
   return NextResponse.json({ received: true });
